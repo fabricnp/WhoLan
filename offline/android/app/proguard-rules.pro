@@ -1,0 +1,3 @@
+-keep class com.sun.jna.** { *; }
+-keep class uniffi.wholan_core.** { *; }
+-keep class * extends androidx.room3.RoomDatabase { *; }

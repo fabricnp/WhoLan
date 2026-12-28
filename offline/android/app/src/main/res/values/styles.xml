@@ -1,0 +1,9 @@
+<resources>
+    <color name="slate">#10161B</color>
+    <style name="Theme.WhoLan" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/slate</item>
+        <item name="android:colorAccent">#FFB447</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+    </style>
+</resources>

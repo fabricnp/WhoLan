@@ -1,0 +1,13 @@
+[workspace]
+members = ["wholan-core", "bindgen"]
+resolver = "2"
+
+[workspace.dependencies]
+uniffi = { version = "=0.33.0", default-features = false }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

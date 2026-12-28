@@ -1,0 +1,4 @@
+Lapp/wholan/android/MainActivity;
+HSPLapp/wholan/android/MainActivity;->onCreate(Landroid/os/Bundle;)V
+Lapp/wholan/android/RadarModel;
+Lapp/wholan/android/WholanDatabase_Impl;

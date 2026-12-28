@@ -1,119 +1,163 @@
 package app.wholan.android
 
 import android.app.Application
+import android.net.Uri
+import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
-import androidx.room3.Dao
-import androidx.room3.Database
-import androidx.room3.Entity
-import androidx.room3.PrimaryKey
-import androidx.room3.Query
-import androidx.room3.Room
-import androidx.room3.RoomDatabase
-import androidx.room3.Upsert
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.*
 import uniffi.wholan_core.coreVersion
 import uniffi.wholan_core.localAddress
 
-@Entity
-data class Snapshot(
-    @PrimaryKey val gateway: String,
-    val latest: String,
-    val previous: String,
-    val savedAt: Long,
-)
+typealias Device = InventoryDevice
+typealias Change = Presence
 
-@Dao
-interface Inventory {
-    @Query("SELECT * FROM Snapshot ORDER BY savedAt DESC")
-    fun observe(): kotlinx.coroutines.flow.Flow<List<Snapshot>>
-
-    @Upsert
-    suspend fun save(snapshot: Snapshot)
-
-    @Query("DELETE FROM Snapshot")
-    suspend fun clear()
-}
-
-@Database(entities = [Snapshot::class], version = 1)
-abstract class WholanDatabase : RoomDatabase() {
-    abstract fun inventory(): Inventory
-}
-
-data class Device(val address: String, val label: String, val camera: Boolean) {
-    fun line() = address + " " + (if (camera) "*" else "") + label
-}
-
-enum class Change { NEW, KNOWN, GONE }
-data class Entry(val device: Device, val change: Change)
-
-private fun records(text: String): List<Device> = text.lineSequence().filter { it.isNotBlank() }.map { line ->
-    val label = line.substringAfter(' ', "").trim()
-    Device(line.substringBefore(' '), label.removePrefix("*").trim(), label.startsWith('*'))
-}.toList()
-
-private fun compare(snapshot: Snapshot): List<Entry> {
-    val current = records(snapshot.latest).associateBy { it.address }
-    val previous = records(snapshot.previous).associateBy { it.address }
-    return current.values.map { Entry(it, if (it.address in previous) Change.KNOWN else Change.NEW) } +
-        previous.values.filter { it.address !in current }.map { Entry(it, Change.GONE) }
-}
+data class Entry(val device: Device, val change: Change, val lastSeenAt: Long, val previousIp: String?)
 
 data class RadarUiState(
     val lists: List<Snapshot> = emptyList(),
     val active: Snapshot? = null,
     val entries: List<Entry> = emptyList(),
     val version: String = "…",
+    val storageError: Boolean = false,
+    val loading: Boolean = true,
 )
 
-class RadarModel(app: Application) : AndroidViewModel(app) {
-    private val database = Room.databaseBuilder<WholanDatabase>(app, "wholan.db").build()
-    private val inventory = database.inventory()
-    private val selected = MutableStateFlow<String?>(null)
+internal enum class WriteStatus { IDLE, BUSY, DONE, ERROR }
+internal data class WriteResult(val status: WriteStatus = WriteStatus.IDLE, val validation: String? = null,
+    val registryUnavailable: Boolean = false)
+
+internal class Draft(val original: Snapshot?) {
+    val text = mutableStateOf(original?.latest.orEmpty())
+}
+
+class RadarModel(app: Application, private val saved: SavedStateHandle) : AndroidViewModel(app) {
+    private val database = WholanDatabase.open(app)
+    internal val inventory = database.inventory()
+    private val selected = MutableStateFlow(saved.get<String>("gateway")?.let {
+        NetworkKey.of(it, saved.get<String>("subnet").orEmpty())
+    })
     private val version = MutableStateFlow("…")
-    val state = combine(inventory.observe(), selected, version) { lists, gateway, core ->
-        val active = lists.find { it.gateway == gateway } ?: lists.firstOrNull()
-        RadarUiState(lists, active, active?.let(::compare).orEmpty(), core)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, RadarUiState())
+    private val stored = MutableStateFlow(RadarUiState())
+    private var observation: Job? = null
+    internal val write = MutableStateFlow(WriteResult())
+    // Keep long edits across rotation without putting device lists in the Activity state bundle.
+    internal val draft = mutableStateOf<Draft?>(null)
+    private val messages = Channel<String>(Channel.BUFFERED)
+    internal val notices = messages.receiveAsFlow()
+    internal val exporting = MutableStateFlow(false)
+    internal val forgetting = MutableStateFlow(false)
+    internal val storage = inventory.storageSummary().catch { stored.update { it.copy(storageError = true) } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    internal val privacy = MutableStateFlow<PrivacyDiagnostics?>(null)
+    internal val status = localStatus(app).catch { emit(LocalStatus(DefaultConnection.UNKNOWN, null)) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), LocalStatus(DefaultConnection.UNKNOWN, null))
+    val state = combine(stored, version) { data, v -> data.copy(version = v) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, RadarUiState())
 
-    init {
-        viewModelScope.launch(Dispatchers.Default) { version.value = coreVersion() }
+    init { reload() }
+
+    fun refreshPrivacy() {
+        viewModelScope.launch { privacy.value = PrivacyDiagnostics.read(getApplication()) }
     }
 
-    fun select(gateway: String) { selected.value = gateway }
-
-    suspend fun save(rawGateway: String, text: String): String? {
-        val gateway = localAddress(rawGateway) ?: return "Enter a private or link-local gateway address."
-        val lines = text.lines().filter { it.isNotBlank() }
-        if (lines.size > 256) return "Keep each list to 256 records or fewer."
-        val last = state.value.lists.find { it.gateway == gateway }?.latest.orEmpty()
-        if (lines.isEmpty() && last.isEmpty()) return "Add at least one device to start a list."
-        val seen = mutableSetOf<String>()
-        val devices = withContext(Dispatchers.Default) {
-            lines.mapIndexed { index, line ->
-                val parts = line.trim().split(Regex("""\s+"""), limit = 2)
-                val address = localAddress(parts.first())
-                val label = parts.getOrNull(1).orEmpty().trim()
-                if (address == null || !seen.add(address) || label.removePrefix("*").isBlank()) {
-                    return@withContext index to emptyList<Device>()
-                }
-                Device(address, label.removePrefix("*").trim(), label.startsWith('*'))
-            }.let { -1 to it }
+    fun reload() {
+        observation?.cancel()
+        observation = viewModelScope.launch {
+            try {
+                combine(inventory.observe(), selected) { lists, key ->
+                    val active = lists.find { it.gateway == key?.gateway && it.subnet == key.subnet } ?: lists.firstOrNull()
+                    val report = active?.let { inventory.report(it.revisionId) }
+                    // A replacement at the same IP is two history events but one current row.
+                    val entries = report?.rows.orEmpty().distinctBy { it.device.address }
+                        .map { Entry(it.device, it.status, it.lastSeenAt, it.previousIp) }
+                    RadarUiState(lists, active, entries, loading = false)
+                }.flowOn(Dispatchers.Default).collect { stored.value = it }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { stored.update { it.copy(storageError = true, loading = false) } }
         }
-        if (devices.first >= 0) return "Line "+ (devices.first + 1) + " needs a unique local IP and name."
-        val latest = devices.second.joinToString("\n") { it.line() }
-        inventory.save(Snapshot(gateway, latest, last, System.currentTimeMillis()))
-        select(gateway)
-        return null
+        viewModelScope.launch(Dispatchers.Default) {
+            version.value = try { coreVersion() }
+            catch (_: LinkageError) { "Unavailable" }
+            catch (e: CancellationException) { throw e }
+            catch (_: RuntimeException) { "Unavailable" }
+        }
+        refreshPrivacy()
     }
 
-    fun clear() = viewModelScope.launch { inventory.clear(); selected.value = null }
+    fun select(key: NetworkKey?) {
+        saved["gateway"] = key?.gateway
+        saved["subnet"] = key?.subnet
+        selected.value = key
+    }
 
+    internal fun export(id: Long, format: ReportFormat, uri: Uri) {
+        if (exporting.value) return
+        exporting.value = true
+        viewModelScope.launch {
+            try {
+                val report = checkNotNull(inventory.report(id))
+                report.writeDocument(getApplication<Application>().contentResolver, uri, format)
+                messages.send("Exported version #$id as ." + format.extension)
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { messages.send("Could not save the document. Choose a writable folder and try again.") }
+            finally { exporting.value = false }
+        }
+    }
+
+    internal fun forget(key: NetworkKey) {
+        if (forgetting.value) return
+        forgetting.value = true
+        viewModelScope.launch {
+            try {
+                inventory.forget(key)
+                if (selected.value == key) select(null)
+                messages.send("Network history deleted")
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { messages.send("Could not delete this network.") }
+            finally { forgetting.value = false }
+        }
+    }
+    internal fun resetWrite() { if (write.value.status != WriteStatus.BUSY) write.value = WriteResult() }
+
+    private fun commit(operation: suspend () -> WriteResult) {
+        if (write.value.status == WriteStatus.BUSY) return
+        write.value = WriteResult(WriteStatus.BUSY)
+        viewModelScope.launch {
+            write.value = try {
+                operation()
+            } catch (e: CancellationException) { throw e }
+            catch (e: IllegalArgumentException) { WriteResult(validation = e.message ?: "Check the list.") }
+            catch (_: Exception) { WriteResult(WriteStatus.ERROR) }
+        }
+    }
+
+    internal fun persist(gateway: String, subnet: String, text: String, expected: Long) = commit {
+        val key = withContext(Dispatchers.Default) {
+            val local = try { localAddress(gateway) } catch (_: LinkageError) { gateway }
+            NetworkKey.of(local.orEmpty(), subnet)
+        }
+        val devices = withContext(Dispatchers.Default) { parseInventory(key, text) }
+        val addresses = devices.mapNotNull { it.mac?.let(MacAddress::parse) }.distinct()
+        val lookup = if (addresses.none { it.kind == MacKind.GLOBAL }) null else withContext(Dispatchers.IO) {
+            OfflineOuiLookup(getApplication()).use { it.lookup(addresses) }
+        }
+        val prior = if (expected == 0L) emptyMap() else inventory.report(expected)?.takeIf { it.key == key }
+            ?.present.orEmpty().associateBy { it.device.address }
+        val enriched = devices.map { row ->
+            val match = row.mac?.let { lookup?.vendors?.get(MacAddress.parse(it)) as? Vendor.Match }
+            val previous = prior[row.address]?.device?.takeIf { it.mac == row.mac }
+            row.copy(vendor = match?.name?.take(256) ?: previous?.vendor,
+                ports = previous?.ports.orEmpty(), rttMs = previous?.rttMs)
+        }
+        inventory.record(key, enriched, System.currentTimeMillis(), expected)
+        select(key)
+        WriteResult(WriteStatus.DONE, registryUnavailable = lookup?.available == false)
+    }
+
+    internal fun erase() = commit { inventory.clear(); select(null); WriteResult(WriteStatus.DONE) }
     override fun onCleared() { database.close() }
 }

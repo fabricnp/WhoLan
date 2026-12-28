@@ -1,0 +1,10 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp" android:height="96dp" android:viewportWidth="96" android:viewportHeight="96">
+    <path android:fillColor="@color/wholan_selected" android:pathData="M48,4a44,44 0,1 1,0 88a44,44 0,1 1,0 -88"/>
+    <path android:strokeColor="@color/wholan_rings" android:strokeWidth="1" android:pathData="M48,12a36,36 0,1 1,0 72a36,36 0,1 1,0 -72M48,25a23,23 0,1 1,0 46a23,23 0,1 1,0 -46"/>
+    <group android:name="sweep" android:pivotX="48" android:pivotY="48">
+        <path android:fillColor="@color/wholan_orange" android:fillAlpha="0.22" android:pathData="M48,48L48,4A44,44 0,0 1,86.1 26Z"/>
+        <path android:strokeColor="@color/wholan_orange" android:strokeWidth="2" android:pathData="M48,48L86.1,26"/>
+    </group>
+    <path android:fillColor="@color/wholan_dark_orange" android:pathData="M48,42a6,6 0,1 1,0 12a6,6 0,1 1,0 -12M23,20a3,3 0,1 1,0 6a3,3 0,1 1,0 -6M65,61a3,3 0,1 1,0 6a3,3 0,1 1,0 -6"/>
+</vector>

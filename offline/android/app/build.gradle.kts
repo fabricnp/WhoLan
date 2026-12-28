@@ -1,8 +1,6 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
-    id("com.google.devtools.ksp")
-    id("androidx.room3")
 }
 
 val rustRoot = rootDir.resolve("../rust").canonicalFile
@@ -11,6 +9,9 @@ val nativeOutput = layout.buildDirectory.dir("generated/wholan/jniLibs")
 val bindingsOutput = layout.buildDirectory.dir("generated/wholan/kotlin")
 val ndkRevision = "29.0.14206865"
 val sdkRoot = androidComponents.sdkComponents.sdkDirectory
+// AGP needs one shrunk resource table for an AAB. Play generates its own ABI splits.
+val buildSeparateApks = providers.gradleProperty("wholan.splitApks").map(String::toBooleanStrict)
+    .getOrElse(gradle.startParameter.taskNames.none { it.substringAfterLast(':').startsWith("bundle", true) })
 
 android {
     namespace = "app.wholan.android"
@@ -22,6 +23,7 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     dependenciesInfo {
         includeInApk = false
@@ -34,13 +36,14 @@ android {
     }
     splits {
         abi {
-            isEnable = true
+            isEnable = buildSeparateApks
             reset()
-            include(*abis.toTypedArray())
+            include("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
             isUniversalApk = false
         }
     }
     buildTypes {
+        debug { applicationIdSuffix = ".debug" }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -52,7 +55,6 @@ android {
 }
 
 kotlin { jvmToolchain(21) }
-room3 { schemaDirectory("$projectDir/schemas") }
 
 val buildCore = tasks.register<Exec>("buildCore") {
     workingDir(rustRoot)
@@ -87,13 +89,15 @@ val generateBindings = tasks.register<Exec>("generateBindings") {
 tasks.named("preBuild") { dependsOn(buildCore, generateBindings) }
 
 dependencies {
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("junit:junit:4.13.2")
+    testImplementation("junit:junit:4.13.2")
     implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.compose.ui:ui:1.13.1")
     implementation("androidx.compose.material3:material3:1.5.0")
     implementation("androidx.activity:activity-compose:1.13.1")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0")
-    implementation("androidx.room3:room3-runtime:3.0.3")
-    ksp("androidx.room3:room3-compiler:3.0.3")
+    implementation(project(":inventory"))
     implementation("net.java.dev.jna:jna:5.19.1@aar")
 }

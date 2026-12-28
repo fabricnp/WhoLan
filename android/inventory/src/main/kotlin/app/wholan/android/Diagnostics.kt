@@ -8,6 +8,7 @@ import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
+import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
@@ -61,20 +62,26 @@ fun localStatus(context: Context): Flow<LocalStatus> = combine(
 
 // Do binder reads off the main thread and outside Android's NetworkCallback dispatch.
 // One conflated stream serializes refreshes even when the default network changes rapidly.
-private fun defaultConnection(context: Context): Flow<DefaultConnection> {
+fun networkChanges(context: Context): Flow<Unit> {
     val app = context.applicationContext
     val connectivity = app.getSystemService(ConnectivityManager::class.java)
     return callbackFlow {
         val listener = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) { trySend(Unit) }
             override fun onLost(network: Network) { trySend(Unit) }
+            override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) { trySend(Unit) }
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) { trySend(Unit) }
         }
         val registered = connectivity != null && app.checkSelfPermission(Manifest.permission.ACCESS_NETWORK_STATE) == PackageManager.PERMISSION_GRANTED
-        if (registered) connectivity?.registerDefaultNetworkCallback(listener)
+        if (registered) connectivity.registerDefaultNetworkCallback(listener)
         trySend(Unit)
-        awaitClose { if (registered) connectivity?.unregisterNetworkCallback(listener) }
-    }.conflate().map {
+        awaitClose { if (registered) connectivity.unregisterNetworkCallback(listener) }
+    }.conflate().flowOn(Dispatchers.IO)
+}
+
+private fun defaultConnection(context: Context): Flow<DefaultConnection> {
+    val connectivity = context.applicationContext.getSystemService(ConnectivityManager::class.java)
+    return networkChanges(context).map {
         try {
             val active = connectivity?.activeNetwork
             val caps = active?.let { connectivity.getNetworkCapabilities(it) }

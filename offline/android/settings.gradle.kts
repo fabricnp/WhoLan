@@ -16,3 +16,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "WhoLan"
 include(":app")
+include(":inventory")
+project(":inventory").projectDir = file("../../android/inventory")

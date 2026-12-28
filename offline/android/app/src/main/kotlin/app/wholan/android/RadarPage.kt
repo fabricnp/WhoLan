@@ -82,6 +82,34 @@ private fun RadarImage(modifier: Modifier) {
 }
 
 @Composable
+private fun NetworkHeader(lan: LanInterface, largeText: Boolean) {
+    @Composable fun brand() {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Image(painterResource(R.drawable.wholan_badge), contentDescription = null, modifier = Modifier.size(40.dp))
+            Heading("WhoLan")
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // Give the name a full line in narrow panes and at accessibility font sizes.
+        val compact = largeText || maxWidth < 310.dp
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (compact) brand()
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Ui.gap)) {
+                Column(Modifier.weight(1f)) {
+                    if (!compact) {
+                        brand()
+                        Spacer(Modifier.height(6.dp))
+                    }
+                    Text(if (lan.address == null) "No local network" else "Local network", style = type.titleMedium)
+                    Note(lan.gateway?.let { "Gateway $it" } ?: lan.cidr ?: "Connect to Wi-Fi or Ethernet.")
+                }
+                RadarImage(Modifier.size(if (compact) 64.dp else 100.dp))
+            }
+        }
+    }
+}
+
+@Composable
 internal fun RadarPage(state: RadarUiState, list: LazyListState, lan: LanInterface,
     address: String?, query: String,
     filter: Change?, onQuery: (String) -> Unit, onFilter: (Change?) -> Unit, resetSearch: () -> Unit,
@@ -92,16 +120,7 @@ internal fun RadarPage(state: RadarUiState, list: LazyListState, lan: LanInterfa
     val large = LocalDensity.current.fontScale > 1.35f
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = Ui.padding,
         verticalArrangement = Arrangement.spacedBy(Ui.gap)) {
-        item("network") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Heading("WhoLan")
-                    Text(if (lan.address == null) "No local network" else "Local network", style = type.titleMedium)
-                    Note(lan.gateway?.let { "Gateway $it" } ?: lan.cidr ?: "Connect to Wi-Fi or Ethernet.")
-                }
-                RadarImage(Modifier.size(if (large) 64.dp else 100.dp))
-            }
-        }
+        item("network") { NetworkHeader(lan, large) }
         item("actions") {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val saved = state.active

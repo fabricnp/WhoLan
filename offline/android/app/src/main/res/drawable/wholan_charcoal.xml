@@ -1,0 +1,4 @@
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <!-- The launcher masks the center 72dp of this 108dp layer. -->
+    <gradient android:angle="270" android:startColor="#2A2D32" android:endColor="#0D1015" />
+</shape>

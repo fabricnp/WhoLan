@@ -34,6 +34,8 @@ import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Leave the launch artwork on the system starting window only.
+        setTheme(R.style.Theme_WhoLan)
         super.onCreate(savedInstanceState)
         val preferences = getSharedPreferences("appearance", MODE_PRIVATE)
         var mode by mutableStateOf(ThemeMode.saved(preferences.getString("theme", null)))

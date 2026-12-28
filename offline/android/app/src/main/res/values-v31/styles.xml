@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.WhoLan.Starting" parent="Theme.WhoLan">
+        <item name="android:windowSplashScreenBackground">@color/wholan_surface</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+    </style>
+</resources>

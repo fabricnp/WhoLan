@@ -10,10 +10,10 @@ WhoLan is an offline local network scanner for Android written in Rust and Kotli
 
 ## Download
 
-- **GitHub Releases**: Download the latest APK (`arm64-v8a` for most phones) from [Releases](https://github.com/fabricnp/WhoLan/releases).
+- **GitHub Releases**: Download the latest APK (`WhoLan-v0.1.0-arm64-v8a.apk` for most phones) from [Releases](https://github.com/fabricnp/WhoLan/releases).
 - **Obtainium**: Add `https://github.com/fabricnp/WhoLan` to track GitHub Releases automatically.
-- **Google Play**: Coming soon.
-- **APK signing certificate (SHA-256)**: Published with the first signed GitHub Release so you can verify sideloaded APKs.
+- **Google Play**: Closed testing in progress.
+- **APK signing certificate (SHA-256)**: `89:1C:73:53:C3:E8:C9:64:6B:2E:DF:63:B8:22:53:C2:7B:CE:7F:35:E1:E7:16:92:7F:2A:87:A7:C6:81:74:F7`
 
 ## Screenshots
 

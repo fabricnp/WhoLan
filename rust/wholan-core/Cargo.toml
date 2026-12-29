@@ -1,0 +1,16 @@
+[package]
+name = "wholan-core"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+
+[lib]
+name = "wholan_core"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+socket2 = "0.6.7"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "net", "sync", "time", "macros", "io-util"] }
+uniffi = { workspace = true, features = ["macro-scaffolding"] }

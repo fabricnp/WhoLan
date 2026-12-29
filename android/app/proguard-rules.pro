@@ -1,0 +1,9 @@
+-keep class com.sun.jna.** { *; }
+-keep class uniffi.wholan_core.** { *; }
+-keep class * extends androidx.room3.RoomDatabase { *; }
+-keep class app.wholan.android.shizuku.NeighborUserService { *; }
+-keep class app.wholan.android.shizuku.INeighborService** { *; }
+-dontwarn java.awt.Component
+-dontwarn java.awt.GraphicsEnvironment
+-dontwarn java.awt.HeadlessException
+-dontwarn java.awt.Window

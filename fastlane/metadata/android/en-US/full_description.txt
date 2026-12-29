@@ -1,0 +1,31 @@
+WhoLan is an offline local network scanner for Android. It discovers devices on your Wi-Fi subnet, identifies them using local protocol probes and a bundled vendor database, and checks for Wi-Fi cameras and streaming IoT hardware without sending packets to the internet.
+
+No account, no cloud sync, no ads, and no telemetry. Every socket in the Rust scanning core passes through a LAN-only guard that blocks public internet addresses. You can inspect recent socket checks directly in the Privacy tab.
+
+Device discovery and identification
+- Sweeps your active Wi-Fi subnet (up to /22, 1,024 hosts) using paced ICMP wakeup waves and an adaptive TCP port sweep.
+- Queries mDNS/DNS-SD, local router DNS PTR records, SSDP XML descriptors, WS-Discovery/ONVIF, NetBIOS, SNMPv2c (public), and service banners across 13 common ports (HTTP, TLS certificate subject, SSH, RTSP, SMB2, Chromecast, Samsung TV, and Roku ECP).
+- Merges those signals with a bundled offline IEEE OUI SQLite database to estimate brand, model, device type, and OS.
+
+Scoped Wi-Fi camera check
+- Flags devices on the same Wi-Fi subnet that expose RTSP (554/8554), ONVIF, MJPEG streams, or known camera vendor signatures, along with the exact evidence found.
+- Scope limit: WhoLan can only detect cameras reachable over the Wi-Fi network your phone is connected to. It cannot detect wired-only CCTV on another network, cellular cameras, SD-card-only cameras, or hidden RF lenses.
+
+Local diagnostic tools
+- Live ping and jitter graph for any discovered host.
+- Cancellable TCP port scanner with quick (1-1024) and full (1-65535) presets.
+- Wake-on-LAN (UDP port 9) for devices with a known MAC address.
+- Router web admin shortcut and on-demand gateway reachability and local DNS checks.
+
+Inventory, history, and exports
+- Stores unlimited networks locally in Room 3, keyed by gateway and subnet.
+- Tracks NEW, KNOWN, and GONE status changes across scans with a per-network presence timeline.
+- Includes search, saved filter presets, custom device notes and icons, manual inventory editing, and file import.
+- Exports reports to JSON, CSV, or Markdown using Android's Storage Access Framework.
+- Optional scheduled background monitoring via Android JobScheduler with local notifications (subject to your phone maker's battery settings).
+
+Android 11+ MAC addresses and Shizuku
+Android 11 and newer hide neighbor MAC addresses from regular apps. WhoLan still identifies devices using mDNS, SSDP, NetBIOS, SNMP, and service banners. If you want full neighbor MAC addresses for OUI vendor lookups without root, you can opt in to the Shizuku bridge in the Privacy tab, which runs a single read-only `ip neigh show` query.
+
+Open source
+WhoLan is licensed under GPL-3.0-only with Android cloud backup disabled. Source code and privacy policy are public on GitHub.

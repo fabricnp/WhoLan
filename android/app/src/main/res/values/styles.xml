@@ -1,0 +1,14 @@
+<resources>
+    <color name="slate">#10161B</color>
+    <style name="Theme.WhoLan" parent="WholanBase" />
+    <style name="Theme.WhoLan.Starting" parent="Theme.WhoLan">
+        <item name="android:windowBackground">@drawable/wholan_launch</item>
+    </style>
+    <style name="WholanBase" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/wholan_surface</item>
+        <item name="android:colorAccent">@color/wholan_dark_orange</item>
+        <item name="android:windowLightStatusBar">@bool/light_system_bars</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+    </style>
+</resources>

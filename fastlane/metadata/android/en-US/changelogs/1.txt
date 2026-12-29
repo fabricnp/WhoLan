@@ -1,0 +1,6 @@
+Initial 0.1.0 release of WhoLan.
+- Offline Rust LAN scanner with a LAN-only socket guard and Privacy audit log.
+- Multi-signal device fingerprinting (ICMP, TCP, mDNS, SSDP, WS-Discovery, NetBIOS, SNMPv2c, banners) and an offline OUI database.
+- Scoped Wi-Fi camera audit (RTSP, ONVIF, MJPEG, vendor heuristics).
+- Ping/jitter graph, TCP port scanner, Wake-on-LAN, and gateway/DNS checks.
+- Room 3 history, SAF exports, optional JobScheduler monitor, and Shizuku MAC lookup.
